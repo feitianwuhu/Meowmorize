@@ -41,7 +41,7 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-37.0" "platform-tools" || true
 
       - name: 配置 Gradle 缓存
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       # v1.0.0~v1.0.2「点开即闪退」的根因就是这类问题：Java 9+ 追加、Android 低版本
       # 没有实现的方法，编译期完全合法（android.jar 里有），运行期抛 NoSuchMethodError。
