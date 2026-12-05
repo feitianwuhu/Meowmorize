@@ -83,8 +83,12 @@ import com.meowmorize.core.designsystem.component.SectionHeader
 import com.meowmorize.core.designsystem.theme.LocalMeowColors
 import com.meowmorize.core.domain.usecase.UpdateCheckResult
 import com.meowmorize.core.model.AppStyle
+import com.meowmorize.core.model.FontSizeOption
+import com.meowmorize.core.model.LayoutPreference
 import com.meowmorize.core.model.ThemeMode
 import com.meowmorize.core.model.UserSettings
+import com.meowmorize.core.designsystem.window.DeviceLayout
+import com.meowmorize.core.designsystem.window.rememberDeviceLayout
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -136,12 +140,19 @@ internal fun SettingsGroupPage(
 
 // ---------- 页面骨架 ----------
 
+/**
+ * 宽屏（平板 / 手机横屏）的二级页不再有返回箭头：
+ * 左边就是分组列表，点了就换右边内容，不需要「回到列表」这一步。
+ */
+internal val LocalSettingsTwoPane = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 private fun PageScaffold(
     group: SettingsGroup,
     onBack: () -> Unit,
     content: LazyListScope.() -> Unit,
 ) {
+    val twoPane = LocalSettingsTwoPane.current
     LazyColumn(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -149,16 +160,18 @@ private fun PageScaffold(
         item {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    MeowIconButton(
-                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "返回设置",
-                        onClick = onBack,
-                    )
+                    if (!twoPane) {
+                        MeowIconButton(
+                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "返回设置",
+                            onClick = onBack,
+                        )
+                    }
                     Text(
                         text = group.title,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(start = 4.dp),
+                        modifier = Modifier.padding(start = if (twoPane) 0.dp else 4.dp),
                     )
                 }
                 Text(
@@ -443,11 +456,74 @@ private fun AlgorithmPage(state: SettingsUiState, vm: SettingsViewModel, onBack:
 
 // ---------- 外观 ----------
 
+/**
+ * 布局与字号。
+ *
+ * 「自动」的判据是设备的**最小宽度**（sw600dp），不是当前窗口宽度：
+ * 手机横过来宽度也能到 800dp，按当前宽度判会把手机当平板，两栏就会挤。
+ * 下面那行「当前」是给用户看的依据——不然自动判断永远像黑箱。
+ */
+@Composable
+private fun DisplayAdaptCard(settings: UserSettings, vm: SettingsViewModel) {
+    val resolved = rememberDeviceLayout(settings.layoutPreference)
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val currentText = when (resolved) {
+        DeviceLayout.TABLET -> "平板布局 · 左右分栏"
+        DeviceLayout.PHONE_LANDSCAPE -> "手机横屏 · 左右分栏"
+        DeviceLayout.PHONE_PORTRAIT -> "手机竖屏 · 单列"
+    }
+
+    MeowCard {
+        SectionHeader(title = "布局", subtitle = "按设备形态自动选择，也可以手动指定")
+        MeowSegmented(
+            options = listOf("自动", "手机", "平板"),
+            selectedIndex = LayoutPreference.entries.indexOf(settings.layoutPreference),
+            onSelect = { index -> vm.setLayoutPreference(LayoutPreference.entries[index]) },
+        )
+        Text(
+            text = "当前：$currentText（设备最小宽度 ${configuration.smallestScreenWidthDp}dp）",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Text(
+            text = if (settings.layoutPreference == LayoutPreference.AUTO) {
+                "自动判断只看设备短边：短边 ≥ 600dp 用平板布局，否则按手机处理；" +
+                    "手机横屏会自动换成两栏，竖屏仍是一列。"
+            } else {
+                "已手动指定。旋转屏幕不会再改变骨架；选「自动」可恢复跟随设备。"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+
+        Spacer(Modifier.height(16.dp))
+        MeowDivider()
+
+        SectionHeader(title = "字体大小", subtitle = "乘在系统字号之上，界面立刻跟着变")
+        MeowSegmented(
+            options = listOf("小", "标准", "大", "特大"),
+            selectedIndex = FontSizeOption.entries.indexOf(settings.fontSize),
+            onSelect = { index -> vm.setFontSize(FontSizeOption.entries[index]) },
+        )
+        Text(
+            text = "示例：光合作用把光能转成化学能，储存在葡萄糖里。",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+    }
+}
+
 @Composable
 private fun AppearancePage(state: SettingsUiState, vm: SettingsViewModel, onBack: () -> Unit) {
     val settings = state.settings
     val isGlass = settings.appStyle == AppStyle.GLASS
     PageScaffold(SettingsGroup.APPEARANCE, onBack) {
+        item {
+            DisplayAdaptCard(settings = settings, vm = vm)
+        }
         item {
             MeowCard {
                 SectionHeader(title = "界面风格", subtitle = "三套信息组织方式，不是简单换色")

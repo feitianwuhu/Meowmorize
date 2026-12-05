@@ -13,7 +13,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.meowmorize.core.domain.repository.SettingsRepository
 import com.meowmorize.core.model.AccentChoice
+import com.meowmorize.core.model.FontSizeOption
 import com.meowmorize.core.model.GlassTone
+import com.meowmorize.core.model.LayoutPreference
 import com.meowmorize.core.model.WallpaperScale
 import com.meowmorize.core.model.AppStyle
 import com.meowmorize.core.model.TaskSortOrder
@@ -89,6 +91,8 @@ class SettingsRepositoryImpl @Inject constructor(
             trendWindowDays = this[Keys.TREND_WINDOW] ?: defaults.trendWindowDays,
             todayStateEnabled = this[Keys.TODAY_STATE_ENABLED] ?: defaults.todayStateEnabled,
             todayState = TodayState.fromName(this[Keys.TODAY_STATE]),
+            layoutPreference = LayoutPreference.fromName(this[Keys.LAYOUT_PREFERENCE]),
+            fontSize = FontSizeOption.fromName(this[Keys.FONT_SIZE]),
             todayStateDate = this[Keys.TODAY_STATE_DATE]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
         ).sanitized()
     }
@@ -128,6 +132,8 @@ class SettingsRepositoryImpl @Inject constructor(
         this[Keys.TREND_WINDOW] = settings.trendWindowDays
         this[Keys.TODAY_STATE_ENABLED] = settings.todayStateEnabled
         this[Keys.TODAY_STATE] = settings.todayState.name
+        this[Keys.LAYOUT_PREFERENCE] = settings.layoutPreference.name
+        this[Keys.FONT_SIZE] = settings.fontSize.name
         settings.todayStateDate?.let { this[Keys.TODAY_STATE_DATE] = it.toString() }
             ?: remove(Keys.TODAY_STATE_DATE)
     }
@@ -228,5 +234,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val TODAY_STATE_ENABLED = booleanPreferencesKey("today_state_enabled")
         val TODAY_STATE = stringPreferencesKey("today_state")
         val TODAY_STATE_DATE = stringPreferencesKey("today_state_date")
+        val LAYOUT_PREFERENCE = stringPreferencesKey("layout_preference")
+        val FONT_SIZE = stringPreferencesKey("font_size")
     }
 }

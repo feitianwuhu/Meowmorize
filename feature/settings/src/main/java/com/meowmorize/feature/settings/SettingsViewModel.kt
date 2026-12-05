@@ -11,7 +11,9 @@ import com.meowmorize.core.domain.repository.BackupRepository
 import com.meowmorize.core.domain.repository.DailyWallpaper
 import com.meowmorize.core.domain.repository.WallpaperRepository
 import com.meowmorize.core.model.AccentChoice
+import com.meowmorize.core.model.FontSizeOption
 import com.meowmorize.core.model.GlassTone
+import com.meowmorize.core.model.LayoutPreference
 import com.meowmorize.core.model.WallpaperScale
 import androidx.compose.ui.graphics.toArgb
 import com.meowmorize.core.designsystem.theme.MeowAccents
@@ -190,6 +192,13 @@ class SettingsViewModel @Inject constructor(
     fun setTheme(mode: ThemeMode) = updateSettings { it.copy(themeMode = mode) }
 
     fun setAppStyle(style: AppStyle) = updateSettings { it.copy(appStyle = style) }
+
+    // ---------- 屏幕适配 ----------
+
+    fun setLayoutPreference(preference: LayoutPreference) =
+        persistOnly { it.copy(layoutPreference = preference) }
+
+    fun setFontSize(option: FontSizeOption) = persistOnly { it.copy(fontSize = option) }
 
     // ---------- 弹性实验（默认关闭） ----------
 

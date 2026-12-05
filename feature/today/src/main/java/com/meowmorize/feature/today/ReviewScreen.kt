@@ -20,12 +20,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +57,7 @@ import com.meowmorize.core.designsystem.motion.MeowMotion
 import com.meowmorize.core.designsystem.motion.meowPressScale
 import com.meowmorize.core.designsystem.motion.meowTween
 import com.meowmorize.core.designsystem.theme.LocalAppStyle
+import com.meowmorize.core.designsystem.window.LocalDeviceLayout
 import com.meowmorize.core.model.AppStyle
 import com.meowmorize.core.designsystem.component.MeowCard
 import com.meowmorize.core.designsystem.component.MeowChip
@@ -113,13 +116,18 @@ fun ReviewScreen(
     val hasHint = !item.hint.isNullOrBlank()
     val colors = LocalMeowColors.current
 
+    val wide = LocalDeviceLayout.current.isWide
+
     Box(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 210.dp),
+                .padding(horizontal = if (wide) 24.dp else 20.dp)
+                // 竖屏要给底部评分条留出位置；横屏评分条在右侧，不需要这块留白
+                .padding(bottom = if (wide) 32.dp else 210.dp),
         ) {
             Row(
                 modifier = Modifier
@@ -313,18 +321,52 @@ fun ReviewScreen(
             }
         }
 
-        GradeBar(
-            previews = state.previews,
-            selectedGrade = state.selectedGrade,
-            hintUsed = state.hintUsed,
-            enabled = !state.isLocked,
-            onSelect = onSelectGrade,
-            onConfirm = onConfirm,
-            canShowHint = hasHint,
-            hintVisible = state.hintVisible,
-            onToggleHint = if (state.hintVisible) onHideHint else onShowHint,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        // 宽屏：评分移到右侧竖排——横屏时底部条正好压在系统手势区上，
+        // 而且竖排的按钮更高、更好点，还能顺手看到「几天后」的预览
+        if (wide) {
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+            )
+            Column(
+                modifier = Modifier
+                    .width(400.dp)
+                    .fillMaxHeight()
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.Bottom,
+            ) {
+                GradeBar(
+                    previews = state.previews,
+                    selectedGrade = state.selectedGrade,
+                    hintUsed = state.hintUsed,
+                    enabled = !state.isLocked,
+                    onSelect = onSelectGrade,
+                    onConfirm = onConfirm,
+                    canShowHint = hasHint,
+                    hintVisible = state.hintVisible,
+                    onToggleHint = if (state.hintVisible) onHideHint else onShowHint,
+                    vertical = true,
+                )
+            }
+        }
+        }
+
+        if (!wide) {
+            GradeBar(
+                previews = state.previews,
+                selectedGrade = state.selectedGrade,
+                hintUsed = state.hintUsed,
+                enabled = !state.isLocked,
+                onSelect = onSelectGrade,
+                onConfirm = onConfirm,
+                canShowHint = hasHint,
+                hintVisible = state.hintVisible,
+                onToggleHint = if (state.hintVisible) onHideHint else onShowHint,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
 
         AnimatedVisibility(
             visible = state.outcome != null,
@@ -381,6 +423,8 @@ private fun GradeBar(
     hintVisible: Boolean,
     onToggleHint: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 竖排（宽屏右侧栏）：按钮改成四行，各自整宽。 */
+    vertical: Boolean = false,
 ) {
     val colors = LocalMeowColors.current
     val entries = buildList {
@@ -403,7 +447,7 @@ private fun GradeBar(
                 },
             )
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = if (vertical) 0.dp else 20.dp, vertical = if (vertical) 0.dp else 14.dp),
     ) {
         Column {
             // 唯一的「求援」入口，放在拇指最容易够到的位置，做成整宽按钮
@@ -431,71 +475,113 @@ private fun GradeBar(
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                entries.forEach { (grade, label, color) ->
-                    val isSelected = grade == selectedGrade
-                    val days = previews[grade]
-                    val intervalLabel = when {
-                        days == null -> ""
-                        days <= 0 -> "今天再练"
-                        days == 1 -> "明天"
-                        else -> "$days 天后"
-                    }
-                    // 选中态直接换色会「啪」地闪一下；这里用 150ms 过渡，
-                    // 再叠一个按压缩放——评分是复习里点得最多的动作，手感要跟得上
-                    val container by animateColorAsState(
-                        targetValue = if (isSelected) color else color.copy(alpha = 0.12f),
-                        animationSpec = meowTween(MeowMotion.FAST, MeowMotion.easeOut),
-                        label = "gradeContainer",
-                    )
-                    val borderTint by animateColorAsState(
-                        targetValue = if (isSelected) color else color.copy(alpha = 0.25f),
-                        animationSpec = meowTween(MeowMotion.FAST, MeowMotion.easeOut),
-                        label = "gradeBorder",
-                    )
-                    val titleColor by animateColorAsState(
-                        targetValue = if (isSelected) Color.White else color,
-                        animationSpec = meowTween(MeowMotion.FAST, MeowMotion.easeOut),
-                        label = "gradeTitle",
-                    )
-                    val interaction = remember { MutableInteractionSource() }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .meowPressScale(interactionSource = interaction, pressedScale = 0.96f)
-                            .background(container)
-                            .border(1.dp, borderTint, RoundedCornerShape(18.dp))
-                            .clickable(
-                                interactionSource = interaction,
-                                indication = LocalIndication.current,
-                                enabled = enabled,
-                            ) {
-                                if (isSelected) onConfirm() else onSelect(grade)
-                            }
-                            .padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = if (isSelected) "下一步" else label,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = titleColor,
+            if (vertical) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    entries.forEach { (grade, label, color) ->
+                        GradeButton(
+                            label = label,
+                            color = color,
+                            isSelected = grade == selectedGrade,
+                            days = previews[grade],
+                            enabled = enabled,
+                            large = true,
+                            onClick = { if (grade == selectedGrade) onConfirm() else onSelect(grade) },
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = if (isSelected) "$label · $intervalLabel" else intervalLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isSelected) {
-                                Color.White.copy(alpha = 0.85f)
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                    }
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    entries.forEach { (grade, label, color) ->
+                        GradeButton(
+                            label = label,
+                            color = color,
+                            isSelected = grade == selectedGrade,
+                            days = previews[grade],
+                            enabled = enabled,
+                            onClick = { if (grade == selectedGrade) onConfirm() else onSelect(grade) },
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * 单个熟练度按钮。
+ *
+ * 选中态直接换色会「啪」地闪一下；这里用 150ms 过渡，再叠一个按压缩放——
+ * 评分是复习里点得最多的动作，手感要跟得上。
+ */
+@Composable
+private fun GradeButton(
+    label: String,
+    color: Color,
+    isSelected: Boolean,
+    days: Int?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    large: Boolean = false,
+) {
+    val intervalLabel = when {
+        days == null -> ""
+        days <= 0 -> "今天再练"
+        days == 1 -> "明天"
+        else -> "$days 天后"
+    }
+    val container by animateColorAsState(
+        targetValue = if (isSelected) color else color.copy(alpha = 0.12f),
+        animationSpec = meowTween(MeowMotion.FAST, MeowMotion.easeOut),
+        label = "gradeContainer",
+    )
+    val borderTint by animateColorAsState(
+        targetValue = if (isSelected) color else color.copy(alpha = 0.25f),
+        animationSpec = meowTween(MeowMotion.FAST, MeowMotion.easeOut),
+        label = "gradeBorder",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isSelected) Color.White else color,
+        animationSpec = meowTween(MeowMotion.FAST, MeowMotion.easeOut),
+        label = "gradeTitle",
+    )
+    val interaction = remember { MutableInteractionSource() }
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(if (large) 20.dp else 18.dp))
+            .meowPressScale(interactionSource = interaction, pressedScale = 0.96f)
+            .background(container)
+            .border(1.dp, borderTint, RoundedCornerShape(if (large) 20.dp else 18.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+            ) { onClick() }
+            .padding(vertical = if (large) 18.dp else 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = if (isSelected) "下一步" else label,
+            style = if (large) {
+                MaterialTheme.typography.titleLarge
+            } else {
+                MaterialTheme.typography.titleMedium
+            },
+            color = titleColor,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = if (isSelected) "$label · $intervalLabel" else intervalLabel,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isSelected) {
+                Color.White.copy(alpha = 0.85f)
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
     }
 }
 

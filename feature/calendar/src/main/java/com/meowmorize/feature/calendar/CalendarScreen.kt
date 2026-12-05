@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -49,6 +52,7 @@ import com.meowmorize.core.designsystem.component.PillTag
 import com.meowmorize.core.designsystem.component.SectionHeader
 import com.meowmorize.core.designsystem.component.SubjectDot
 import com.meowmorize.core.designsystem.theme.LocalMeowColors
+import com.meowmorize.core.designsystem.window.LocalDeviceLayout
 import com.meowmorize.core.model.CalendarDay
 import com.meowmorize.core.model.CalendarTask
 import java.time.LocalDate
@@ -93,67 +97,133 @@ fun CalendarScreen(
 
     val selectedDay = state.selectedDay
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "日历",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = "本月 ${state.scheduledDays} 天有安排 · 共 ${state.monthTaskCount} 条",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    // 宽屏：左边月份网格，右边选中那天的清单。
+    // 竖屏时「网格 + 清单」上下叠是对的；横过来一条清单只剩七八行高，翻页比看图更累。
+    if (LocalDeviceLayout.current.isWide) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1.15f)
+                    .fillMaxHeight(),
+                contentPadding = PaddingValues(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item { CalendarHeader(state = state, onGoToToday = onGoToToday) }
+                item {
+                    MonthCard(
+                        state = state,
+                        onPreviousMonth = onPreviousMonth,
+                        onNextMonth = onNextMonth,
+                        onSelectDate = onSelectDate,
                     )
                 }
-                MeowTextButton(text = "回到今天", onClick = onGoToToday)
+            }
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                contentPadding = PaddingValues(start = 16.dp, end = 24.dp, top = 12.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                calendarDayItems(state = state, onOpenTask = onOpenTask)
             }
         }
-
-        item {
-            MeowCard(contentPadding = PaddingValues(14.dp)) {
-                MonthSwitcher(
-                    month = state.month,
-                    onPrevious = onPreviousMonth,
-                    onNext = onNextMonth,
-                )
-                Spacer(Modifier.height(10.dp))
-                WeekdayHeader()
-                Spacer(Modifier.height(4.dp))
-                MonthGrid(
-                    month = state.month,
-                    calendarDays = state.calendar.days,
-                    selectedDate = state.selectedDate,
-                    today = state.today,
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item { CalendarHeader(state = state, onGoToToday = onGoToToday) }
+            item {
+                MonthCard(
+                    state = state,
+                    onPreviousMonth = onPreviousMonth,
+                    onNextMonth = onNextMonth,
                     onSelectDate = onSelectDate,
                 )
-                Spacer(Modifier.height(8.dp))
-                LegendRow()
             }
+            calendarDayItems(state = state, onOpenTask = onOpenTask)
         }
+    }
+}
 
-        item {
-            SectionHeader(
-                title = Formatters.dateLabel(state.selectedDate),
-                subtitle = selectedDay?.let { day ->
-                    when {
-                        day.plannedCount > 0 && day.completedCount == day.plannedCount ->
-                            "全部完成 · ${day.minutes} 分钟"
-                        day.plannedCount > 0 ->
-                            "${day.completedCount}/${day.plannedCount} 已完成 · 约 ${day.minutes} 分钟"
-                        day.forecastCount > 0 ->
-                            "预计 ${day.forecastCount} 条到期 · 约 ${day.forecastMinutes} 分钟"
-                        else -> "这天没有安排"
-                    }
-                } ?: "这天没有安排",
+@Composable
+private fun CalendarHeader(state: CalendarUiState, onGoToToday: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "日历",
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = "本月 ${state.scheduledDays} 天有安排 · 共 ${state.monthTaskCount} 条",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        MeowTextButton(text = "回到今天", onClick = onGoToToday)
+    }
+}
+
+@Composable
+private fun MonthCard(
+    state: CalendarUiState,
+    onPreviousMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onSelectDate: (LocalDate) -> Unit,
+) {
+    val calendar = state.calendar ?: return
+    MeowCard(contentPadding = PaddingValues(14.dp)) {
+        MonthSwitcher(
+            month = state.month,
+            onPrevious = onPreviousMonth,
+            onNext = onNextMonth,
+        )
+        Spacer(Modifier.height(10.dp))
+        WeekdayHeader()
+        Spacer(Modifier.height(4.dp))
+        MonthGrid(
+            month = state.month,
+            calendarDays = calendar.days,
+            selectedDate = state.selectedDate,
+            today = state.today,
+            onSelectDate = onSelectDate,
+        )
+        Spacer(Modifier.height(8.dp))
+        LegendRow()
+    }
+}
+
+/** 选中那天的清单：标题 + 任务 / 空状态。竖屏与宽屏右侧共用这一份。 */
+private fun LazyListScope.calendarDayItems(
+    state: CalendarUiState,
+    onOpenTask: (Long) -> Unit,
+) {
+    val selectedDay = state.selectedDay
+    item {
+        SectionHeader(
+            title = Formatters.dateLabel(state.selectedDate),
+            subtitle = selectedDay?.let { day ->
+                when {
+                    day.plannedCount > 0 && day.completedCount == day.plannedCount ->
+                        "全部完成 · ${day.minutes} 分钟"
+                    day.plannedCount > 0 ->
+                        "${day.completedCount}/${day.plannedCount} 已完成 · 约 ${day.minutes} 分钟"
+                    day.forecastCount > 0 ->
+                        "预计 ${day.forecastCount} 条到期 · 约 ${day.forecastMinutes} 分钟"
+                    else -> "这天没有安排"
+                }
+            } ?: "这天没有安排",
+        )
+    }
 
         if (selectedDay == null || selectedDay.isEmpty) {
             item {
@@ -187,7 +257,6 @@ fun CalendarScreen(
                 }
             }
         }
-    }
 }
 
 @Composable

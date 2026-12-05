@@ -35,6 +35,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -69,6 +73,7 @@ import com.meowmorize.core.designsystem.component.PillTag
 import com.meowmorize.core.designsystem.component.SubjectDot
 import com.meowmorize.core.designsystem.theme.LocalAppStyle
 import com.meowmorize.core.designsystem.theme.displayName
+import com.meowmorize.core.designsystem.window.LocalDeviceLayout
 import com.meowmorize.core.model.AppStyle
 import com.meowmorize.core.model.ItemStatus
 import com.meowmorize.core.model.Subject
@@ -296,7 +301,52 @@ fun LibraryScreen(
             }
         }
 
-        LazyColumn(
+        if (LocalDeviceLayout.current.isWide) {
+            // 宽屏用两列：任务卡本来就短，单列拉满一屏会浪费一半横向空间，
+            // 而且一列里每行都长到 60+ 字，眼睛要来回扫
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (state.items.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        EmptyState(
+                            icon = Icons.Rounded.Inventory2,
+                            title = if (state.query.isBlank()) "这里还没有内容" else "没有匹配的内容",
+                            description = if (state.query.isBlank()) {
+                                "添加第一条背诵任务，之后每天由算法安排复习。"
+                            } else {
+                                "换个关键词，或者清除筛选条件试试。"
+                            },
+                            actionLabel = if (state.query.isBlank()) "新增背诵任务" else null,
+                            onAction = if (state.query.isBlank()) onCreateTask else null,
+                        )
+                    }
+                } else {
+                    gridItems(state.items, key = { it.item.id }) { ui ->
+                        LibraryItemCard(
+                            ui = ui,
+                            now = now,
+                            selected = ui.item.id in selection,
+                            onClick = {
+                                if (selecting) onToggleSelection(ui.item.id) else onEditTask(ui.item.id)
+                            },
+                            onLongClick = { onToggleSelection(ui.item.id) },
+                            onArchive = { onArchive(ui.item.id) },
+                            onRestore = { onRestore(ui.item.id) },
+                            onDelete = { onDeleteItem(ui.item.id, ui.item.topic) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -335,6 +385,7 @@ fun LibraryScreen(
                     )
                 }
             }
+        }
         }
     }
 

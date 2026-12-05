@@ -8,7 +8,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -33,7 +36,9 @@ import com.meowmorize.core.designsystem.motion.MeowMotion
 import com.meowmorize.core.designsystem.motion.motionMs
 import com.meowmorize.core.designsystem.component.MeowBottomBar
 import com.meowmorize.core.designsystem.component.MeowNavItem
+import com.meowmorize.core.designsystem.component.MeowNavRail
 import com.meowmorize.core.designsystem.theme.LocalAppStyle
+import com.meowmorize.core.designsystem.window.LocalDeviceLayout
 import com.meowmorize.core.model.AppStyle
 import com.meowmorize.feature.calendar.CalendarRoute
 import com.meowmorize.feature.editor.EditorRoute
@@ -81,11 +86,38 @@ fun MeowmorizeApp(modifier: Modifier = Modifier) {
         currentRoute == Routes.LIBRARY ||
         currentRoute == Routes.SETTINGS
 
-    Box(
+    val layout = LocalDeviceLayout.current
+    val onNavigate: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    Row(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
+        // 宽屏（平板 / 手机横屏）把导航挪到左侧：横屏最缺的是高度，
+        // 底栏那 80dp 正好是「一屏多看一条任务」的差别。
+        if (layout.isWide) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+            ) {
+                MeowNavRail(
+                    items = bottomNavItems,
+                    currentRoute = currentRoute,
+                    onSelect = onNavigate,
+                )
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
         NavHost(
             navController = navController,
             startDestination = Routes.TODAY,
@@ -163,21 +195,16 @@ fun MeowmorizeApp(modifier: Modifier = Modifier) {
             }
         }
 
-        if (showBottomBar) {
+        if (!layout.isWide && showBottomBar) {
             MeowBottomBar(
                 items = bottomNavItems,
                 currentRoute = currentRoute,
-                onSelect = { route ->
-                    navController.navigate(route) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onSelect = onNavigate,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 6.dp),
             )
+        }
         }
     }
 }

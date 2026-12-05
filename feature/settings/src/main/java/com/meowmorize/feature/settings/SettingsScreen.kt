@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +57,7 @@ import com.meowmorize.core.designsystem.component.MeowSettingRow
 import com.meowmorize.core.designsystem.motion.MeowMotion
 import com.meowmorize.core.designsystem.motion.meowTween
 import com.meowmorize.core.designsystem.component.SectionHeader
+import com.meowmorize.core.designsystem.window.LocalDeviceLayout
 import kotlinx.coroutines.delay
 
 /**
@@ -120,7 +123,59 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
     val fadeFastSpec = meowTween<Float>(MeowMotion.FAST)
     val fadeBaseSpec = meowTween<Float>(MeowMotion.BASE)
 
+    val wide = LocalDeviceLayout.current.isWide
+
     Box(modifier = Modifier.fillMaxSize()) {
+        if (wide) {
+            // 宽屏：左「分组列表」，右「当前分组的内容」。
+            // 串行的「进入 → 返回」在平板上是多余的一步，而且右侧空着很浪费。
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .width(320.dp)
+                        .fillMaxHeight(),
+                ) {
+                    SettingsHome(
+                        state = state,
+                        onOpenGroup = { target -> openGroupName = target.name },
+                        activeGroup = openGroup,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
+                    CompositionLocalProvider(LocalSettingsTwoPane provides true) {
+                        val group = openGroup
+                        if (group == null) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "从左侧选一项开始调整",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            SettingsGroupPage(
+                                group = group,
+                                state = state,
+                                viewModel = viewModel,
+                                onBack = { openGroupName = null },
+                                onToggleCalendarSync = onToggleCalendarSync,
+                                onOpenUrl = onOpenUrl,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
         AnimatedContent(
             targetState = openGroup,
             transitionSpec = {
@@ -154,6 +209,7 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
                 )
             }
         }
+        }
 
         if (state.message != null) {
             Box(
@@ -178,6 +234,8 @@ fun SettingsRoute(viewModel: SettingsViewModel = hiltViewModel()) {
 private fun SettingsHome(
     state: SettingsUiState,
     onOpenGroup: (SettingsGroup) -> Unit,
+    /** 宽屏两栏时高亮右侧正在显示的那一组；竖屏串行导航时为 null。 */
+    activeGroup: SettingsGroup? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val keyword = query.trim()
@@ -192,6 +250,7 @@ private fun SettingsHome(
         }
     }
 
+    CompositionLocalProvider(LocalActiveSettingsGroup provides activeGroup) {
     LazyColumn(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -287,7 +346,11 @@ private fun SettingsHome(
             }
         }
     }
+    }
 }
+
+/** 宽屏两栏时「右侧正在显示哪一组」，由 SettingsHome 注入，省得每一行都传参数。 */
+private val LocalActiveSettingsGroup = androidx.compose.runtime.staticCompositionLocalOf<SettingsGroup?> { null }
 
 @Composable
 private fun GroupRow(
@@ -295,12 +358,26 @@ private fun GroupRow(
     summary: String,
     onOpenGroup: (SettingsGroup) -> Unit,
 ) {
-    MeowSettingRow(
-        title = group.title,
-        description = summary,
-        onClick = { onOpenGroup(group) },
-        showChevron = true,
-    )
+    val active = LocalActiveSettingsGroup.current == group
+    Box(
+        modifier = Modifier
+            .padding(vertical = 2.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .background(
+                if (active) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                } else {
+                    androidx.compose.ui.graphics.Color.Transparent
+                },
+            ),
+    ) {
+        MeowSettingRow(
+            title = group.title,
+            description = summary,
+            onClick = { onOpenGroup(group) },
+            showChevron = true,
+        )
+    }
 }
 
 @Composable

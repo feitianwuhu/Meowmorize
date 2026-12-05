@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -91,6 +92,7 @@ import com.meowmorize.core.designsystem.component.MeowTextField
 import com.meowmorize.core.designsystem.component.SectionHeader
 import com.meowmorize.core.designsystem.theme.LocalAppStyle
 import com.meowmorize.core.designsystem.theme.LocalMeowColors
+import com.meowmorize.core.designsystem.window.LocalDeviceLayout
 import com.meowmorize.core.designsystem.theme.displayName
 import com.meowmorize.core.model.AppStyle
 import com.meowmorize.core.model.ContentFormat
@@ -263,13 +265,18 @@ fun EditorScreen(
         return
     }
 
+    val wide = LocalDeviceLayout.current.isWide
+
     Box(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 110.dp),
+                .padding(horizontal = if (wide) 24.dp else 20.dp)
+                // 竖屏要给底部保存条留位；横屏保存条在右侧栏，不需要这块留白
+                .padding(bottom = if (wide) 24.dp else 110.dp),
         ) {
             Row(
                 modifier = Modifier
@@ -716,6 +723,43 @@ fun EditorScreen(
             }
         }
 
+        if (wide) {
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+            )
+            // 保存放在右侧栏底部：横屏时拇指本来就在右下，
+            // 而且表单再长也不用先滚到底才能保存
+            Column(
+                modifier = Modifier
+                    .width(340.dp)
+                    .fillMaxHeight()
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.Bottom,
+            ) {
+                Text(
+                    text = if (state.canSave) {
+                        "内容与排程都改好后保存"
+                    } else {
+                        "至少填一个主题"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+                MeowPrimaryButton(
+                    text = if (state.isSaving) "保存中…" else "保存",
+                    onClick = onSave,
+                    enabled = state.canSave,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        }
+
+        if (!wide) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -736,6 +780,7 @@ fun EditorScreen(
                 enabled = state.canSave,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
         }
     }
 

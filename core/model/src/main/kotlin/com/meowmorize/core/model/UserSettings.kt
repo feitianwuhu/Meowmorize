@@ -62,6 +62,13 @@ data class UserSettings(
     /** 上次检查更新的时间戳（毫秒）。仅用于节流，不出现在界面上。 */
     val lastUpdateCheckAt: Long = 0L,
 
+    // ---------- 屏幕适配 ----------
+
+    /** 布局偏好：自动按设备最小宽度判断，或手动指定手机 / 平板。 */
+    val layoutPreference: LayoutPreference = LayoutPreference.AUTO,
+    /** 字体大小档位，乘在系统 fontScale 之上。 */
+    val fontSize: FontSizeOption = FontSizeOption.DEFAULT,
+
     // ---------- 复习算法可调参数 ----------
     // 这些值都直接进入 FSRS 排程，改完下一次评分就生效，不需要重建数据。
 

@@ -17,7 +17,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import com.meowmorize.core.domain.repository.WallpaperRepository
 import com.meowmorize.core.model.AccentChoice
+import com.meowmorize.core.model.FontSizeOption
 import com.meowmorize.core.model.GlassTone
+import com.meowmorize.core.model.LayoutPreference
 import com.meowmorize.core.model.WallpaperScale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +45,10 @@ data class AppearanceState(
     val wallpaperBlur: Int = 24,
     val wallpaperScrim: Double = 0.35,
     val wallpaperFile: java.io.File? = null,
+    /** 布局偏好：自动 / 强制手机 / 强制平板。 */
+    val layoutPreference: LayoutPreference = LayoutPreference.AUTO,
+    /** 字体大小档位（乘在系统 fontScale 之上）。 */
+    val fontSize: FontSizeOption = FontSizeOption.DEFAULT,
 )
 
 /**
@@ -103,6 +109,8 @@ class AppViewModel @Inject constructor(
             wallpaperBlur = settings.wallpaperBlur,
             wallpaperScrim = settings.wallpaperScrim,
             wallpaperFile = wallpaper,
+            layoutPreference = settings.layoutPreference,
+            fontSize = settings.fontSize,
         )
     }.stateIn(
         scope = viewModelScope,

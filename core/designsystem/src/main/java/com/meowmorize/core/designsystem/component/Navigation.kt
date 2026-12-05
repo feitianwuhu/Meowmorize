@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -156,6 +157,98 @@ fun MeowBottomBar(
                         )
                         Spacer(Modifier.height(2.dp))
                         // 文字常驻：显隐会让宽度变化，正是抖动的来源
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 侧边导航栏（平板 / 手机横屏）。
+ *
+ * 和底栏是同一套视觉语言（同样的面、描边、选中底片），只是把「横向等宽」
+ * 换成「纵向等高」——横屏时纵向空间最紧，把导航挪到侧面才腾得出内容高度。
+ * 只做图标+文字竖排，不做二级展开：展开会吃掉本就不多的宽度。
+ */
+@Composable
+fun MeowNavRail(
+    items: List<MeowNavItem>,
+    currentRoute: String?,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val terminal = LocalAppStyle.current == AppStyle.TERMINAL
+    val glass = LocalAppStyle.current == AppStyle.GLASS
+    Surface(
+        modifier = modifier
+            .width(if (terminal) 84.dp else 94.dp)
+            .fillMaxHeight()
+            .padding(vertical = 12.dp, horizontal = 10.dp),
+        shape = if (terminal) RoundedCornerShape(6.dp) else RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = if (terminal) 1f else 0.8f),
+        ),
+        shadowElevation = if (terminal || glass) 0.dp else 12.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 5.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items.forEach { item ->
+                val selected = item.route == currentRoute
+                val interaction = remember { MutableInteractionSource() }
+                val container by animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = meowTween(MeowMotion.FAST, MeowMotion.easeOut),
+                    label = "railContainer",
+                )
+                val tint by animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = meowTween(MeowMotion.FAST, MeowMotion.easeOut),
+                    label = "railTint",
+                )
+                // 等高槽位：切换时任何一项都不会挪位，和底栏同一个理由
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(62.dp)
+                        .meowPressScale(interactionSource = interaction, pressedScale = 0.94f)
+                        .clip(RoundedCornerShape(if (terminal) 4.dp else 18.dp))
+                        .background(container)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                        ) { onSelect(item.route) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = tint,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.labelSmall,

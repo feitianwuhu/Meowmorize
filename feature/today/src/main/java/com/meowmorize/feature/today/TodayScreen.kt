@@ -14,13 +14,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,6 +62,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.meowmorize.core.common.format.Formatters
 import com.meowmorize.core.designsystem.component.EmptyState
+import com.meowmorize.core.designsystem.window.LocalDeviceLayout
 import com.meowmorize.core.designsystem.motion.MeowMotion
 import com.meowmorize.core.designsystem.motion.meowTween
 import com.meowmorize.core.designsystem.component.MeowCard
@@ -174,58 +180,39 @@ fun TodayScreen(
             }
             else -> {
                 val plan = state.plan
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 120.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    item { TodayHeader(onCreateTask = onCreateTask, plan = plan) }
-                    if (state.settings.todayStateEnabled) {
-                        item {
-                            TodayStateRow(
-                                active = state.activeTodayState,
-                                onSelect = onTodayState,
-                            )
-                        }
-                    }
-                    item { HeroCard(plan = plan, onAdjustLoad = onAdjustLoad) }
-                    if (plan.notes.isNotEmpty()) {
-                        item { NotesCard(notes = plan.notes) }
-                    }
-
-                    val pending = plan.remainingTasks
-                    item {
-                        SectionHeader(
-                            title = if (pending.isEmpty()) "今日已完成" else "今日待办",
-                            subtitle = if (pending.isEmpty()) {
-                                "太棒了，今天的任务都完成了"
-                            } else {
-                                "还剩 ${pending.size} 条 · 约 ${Formatters.minutesLabel(pending.sumOf { it.minutes })}"
-                            },
-                        )
-                    }
-
-                    items(pending, key = { it.item.id }) { task ->
-                        // 勾掉一条后它要从「待办」移到「已完成」：不加位置动画就是硬跳
-                        Box(modifier = Modifier.animateItem()) {
-                            TaskCard(
-                                task = task,
-                                onClick = { onOpenReview(task.item.id) },
-                                onEdit = { onEditTask(task.item.id) },
-                            )
-                        }
-                    }
-
-                    val completed = plan.tasks.filter { it.completed }
-                    if (completed.isNotEmpty()) {
-                        item {
-                            SectionHeader(title = "已完成", subtitle = "${completed.size} 条")
-                        }
-                        items(completed, key = { "done-${it.item.id}" }) { task ->
-                            Box(modifier = Modifier.animateItem()) {
-                                CompletedRow(task)
+                if (LocalDeviceLayout.current.isWide) {
+                    // 宽屏：左边是「今天怎么样」，右边是「今天做什么」。
+                    // 竖屏把这两块上下堆叠是对的，横过来就该并排——否则一屏只看得见进度卡。
+                    WideTodayBody(
+                        plan = plan,
+                        todayStateEnabled = state.settings.todayStateEnabled,
+                        activeTodayState = state.activeTodayState,
+                        onCreateTask = onCreateTask,
+                        onAdjustLoad = onAdjustLoad,
+                        onTodayState = onTodayState,
+                        onOpenReview = onOpenReview,
+                        onEditTask = onEditTask,
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 120.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item { TodayHeader(onCreateTask = onCreateTask, plan = plan) }
+                        if (state.settings.todayStateEnabled) {
+                            item {
+                                TodayStateRow(
+                                    active = state.activeTodayState,
+                                    onSelect = onTodayState,
+                                )
                             }
                         }
+                        item { HeroCard(plan = plan, onAdjustLoad = onAdjustLoad) }
+                        if (plan.notes.isNotEmpty()) {
+                            item { NotesCard(notes = plan.notes) }
+                        }
+                        todayTaskItems(plan, onOpenReview, onEditTask)
                     }
                 }
             }
@@ -236,6 +223,101 @@ fun TodayScreen(
             onDismiss = onDismissMessage,
             modifier = Modifier.align(Alignment.TopCenter),
         )
+    }
+}
+
+/**
+ * 宽屏（平板 / 手机横屏）的今日页：左「今天怎么样」，右「今天做什么」。
+ *
+ * 左侧固定 400dp 并独立滚动——进度卡与算法解释是要反复看的，
+ * 不该被几十条任务顶出屏幕；右侧列表则保持自己的滚动位置。
+ */
+@Composable
+private fun WideTodayBody(
+    plan: DailyPlan,
+    todayStateEnabled: Boolean,
+    activeTodayState: TodayState,
+    onCreateTask: () -> Unit,
+    onAdjustLoad: () -> Unit,
+    onTodayState: (TodayState) -> Unit,
+    onOpenReview: (Long) -> Unit,
+    onEditTask: (Long) -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .width(400.dp)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TodayHeader(onCreateTask = onCreateTask, plan = plan)
+            if (todayStateEnabled) {
+                TodayStateRow(active = activeTodayState, onSelect = onTodayState)
+            }
+            HeroCard(plan = plan, onAdjustLoad = onAdjustLoad)
+            if (plan.notes.isNotEmpty()) {
+                NotesCard(notes = plan.notes)
+            }
+        }
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        )
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            contentPadding = PaddingValues(start = 16.dp, end = 24.dp, top = 8.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            todayTaskItems(plan, onOpenReview, onEditTask)
+        }
+    }
+}
+
+/** 待办与已完成两个分组。竖屏一列、宽屏右侧一列都用这一份，避免两处规则走偏。 */
+private fun LazyListScope.todayTaskItems(
+    plan: DailyPlan,
+    onOpenReview: (Long) -> Unit,
+    onEditTask: (Long) -> Unit,
+) {
+    val pending = plan.remainingTasks
+    item {
+        SectionHeader(
+            title = if (pending.isEmpty()) "今日已完成" else "今日待办",
+            subtitle = if (pending.isEmpty()) {
+                "太棒了，今天的任务都完成了"
+            } else {
+                "还剩 ${pending.size} 条 · 约 ${Formatters.minutesLabel(pending.sumOf { it.minutes })}"
+            },
+        )
+    }
+
+    items(pending, key = { it.item.id }) { task ->
+        // 勾掉一条后它要从「待办」移到「已完成」：不加位置动画就是硬跳
+        Box(modifier = Modifier.animateItem()) {
+            TaskCard(
+                task = task,
+                onClick = { onOpenReview(task.item.id) },
+                onEdit = { onEditTask(task.item.id) },
+            )
+        }
+    }
+
+    val completed = plan.tasks.filter { it.completed }
+    if (completed.isNotEmpty()) {
+        item {
+            SectionHeader(title = "已完成", subtitle = "${completed.size} 条")
+        }
+        items(completed, key = { "done-${it.item.id}" }) { task ->
+            Box(modifier = Modifier.animateItem()) {
+                CompletedRow(task)
+            }
+        }
     }
 }
 

@@ -97,6 +97,23 @@ class MainActivity : ComponentActivity() {
             ) {
                 val accent = MeowAccents.resolve(appearance.accentChoice, appearance.accentCustomArgb)
 
+                // 设备形态与字体大小都是「跟着设置走」的全局参数：
+                // 前者决定骨架，后者只放大文字（不动 dp），所以走 LocalDensity 而不是改字号常量。
+                val deviceLayout = com.meowmorize.core.designsystem.window.rememberDeviceLayout(
+                    appearance.layoutPreference,
+                )
+                val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+                val scaledDensity = androidx.compose.runtime.remember(baseDensity, appearance.fontSize) {
+                    androidx.compose.ui.unit.Density(
+                        density = baseDensity.density,
+                        fontScale = baseDensity.fontScale * appearance.fontSize.scale,
+                    )
+                }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides scaledDensity,
+                    com.meowmorize.core.designsystem.window.LocalDeviceLayout provides deviceLayout,
+                ) {
+
                 MeowTheme(
                     style = appearance.style,
                     darkTheme = darkTheme,
@@ -153,6 +170,7 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+                }
                 }
             }
         }
