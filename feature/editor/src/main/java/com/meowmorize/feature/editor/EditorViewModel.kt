@@ -277,13 +277,20 @@ class EditorViewModel @Inject constructor(
                     )
                     result?.error == OcrError.NO_TEXT -> state.copy(
                         ocrBusy = false,
-                        ocrMessage = "没有识别到文字，试试更清晰、正对镜头的图片",
+                        ocrMessage = result.detail?.let { "没有识别到文字（$it）" }
+                            ?: "没有识别到文字，试试更清晰、正对镜头的图片",
                     )
                     result?.error == OcrError.UNAVAILABLE -> state.copy(
                         ocrBusy = false,
                         ocrMessage = "这台设备不支持端侧 OCR，请用「粘贴文本」或手动输入",
                     )
-                    else -> state.copy(ocrBusy = false, ocrMessage = "识别失败，可换一张图或手动输入")
+                    // 失败原因原样放出来：端侧识别在国产 ROM 上失败姿势太多，
+                    // 「识别失败」这四个字对定位毫无帮助
+                    else -> state.copy(
+                        ocrBusy = false,
+                        ocrMessage = result?.detail?.let { "识别失败：$it" }
+                            ?: "识别失败，可换一张图或手动输入",
+                    )
                 }
             }
         }

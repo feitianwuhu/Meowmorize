@@ -7,6 +7,19 @@
 
 （暂无）
 
+## [1.3.3] - 2026-12-05
+
+修 OCR 识别不下来（1.3.2 只解决了闪退，识别这一步仍然失败）。
+
+### 修复
+- **不再把 URI 交给 ML Kit 自己读**：改为自己解码成 `Bitmap` 再走 `InputImage.fromBitmap`。
+  `InputImage.fromFilePath` 对 `file://` / `content://` 走不同分支，在部分 ROM 上会抛
+  `IllegalArgumentException`，而且可能发生在 ML Kit 的工作线程上——那条异常接不住
+- 解码统一走 `contentResolver.openInputStream`，两种 scheme 都能读；按最长边 2000px 采样
+- **失败原因可见**：识别失败 / 没找到文字时，提示里会带上异常类名与首行消息
+  （例如 `MlKitException: Failed to load model`）与图片尺寸，不再只有「识别失败」四个字
+- 识别结束立刻 `recycle` 位图，不再让它占着十几 MB
+
 ## [1.3.2] - 2026-12-05
 
 修一个在超高像素机型上的闪退：OCR 识别时进程被顶掉。

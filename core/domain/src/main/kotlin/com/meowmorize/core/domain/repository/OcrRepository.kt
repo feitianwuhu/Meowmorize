@@ -18,6 +18,13 @@ enum class OcrError {
 data class OcrResult(
     val text: String? = null,
     val error: OcrError? = null,
+    /**
+     * 失败时的简短原因（异常类名 + 消息）。
+     *
+     * 端侧 OCR 在国产 ROM 上有各种失败姿势：模型加载失败、原生库缺失、输入图过大……
+     * 只回一句「识别失败」就等于把线索丢掉了，界面会把这段原样显示出来。
+     */
+    val detail: String? = null,
 )
 
 /**
