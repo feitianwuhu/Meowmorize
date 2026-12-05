@@ -500,24 +500,26 @@ fun EditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MeowOutlinedButton(
-                    text = "拍照取字",
-                    onClick = onTakePhoto,
-                    enabled = !state.ocrBusy,
-                    icon = Icons.Rounded.PhotoCamera,
-                )
-                MeowOutlinedButton(
-                    text = "相册取字",
-                    onClick = onPickImage,
-                    enabled = !state.ocrBusy,
-                    icon = Icons.Rounded.PhotoLibrary,
-                )
+                if (OCR_ENABLED) {
+                    MeowOutlinedButton(
+                        text = "拍照取字",
+                        onClick = onTakePhoto,
+                        enabled = !state.ocrBusy,
+                        icon = Icons.Rounded.PhotoCamera,
+                    )
+                    MeowOutlinedButton(
+                        text = "相册取字",
+                        onClick = onPickImage,
+                        enabled = !state.ocrBusy,
+                        icon = Icons.Rounded.PhotoLibrary,
+                    )
+                }
                 MeowOutlinedButton(
                     text = "粘贴文本",
                     onClick = onPasteText,
                     icon = Icons.Rounded.ContentPaste,
                 )
-                if (state.ocrBusy) {
+                if (OCR_ENABLED && state.ocrBusy) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
@@ -527,13 +529,18 @@ fun EditorScreen(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = when (state.ocrAvailability) {
-                    com.meowmorize.core.domain.repository.OcrAvailability.READY ->
-                        "OCR（测试）：端侧识别，结果会追加到内容末尾。识别后务必核对错别字。"
-                    com.meowmorize.core.domain.repository.OcrAvailability.PLAY_SERVICES_MISSING ->
-                        "本机没有 Google Play 服务，端侧 OCR 不可用。可用「相册取字」外的系统工具提取文字后粘贴。"
-                    else ->
-                        "本机不支持端侧 OCR。可复制文本后直接粘贴，或手动输入。"
+                text = if (OCR_ENABLED) {
+                    when (state.ocrAvailability) {
+                        com.meowmorize.core.domain.repository.OcrAvailability.READY ->
+                            "OCR（测试）：端侧识别，结果会追加到内容末尾。识别后务必核对错别字。"
+                        com.meowmorize.core.domain.repository.OcrAvailability.PLAY_SERVICES_MISSING ->
+                            "本机没有 Google Play 服务，端侧 OCR 不可用。可用「相册取字」外的系统工具提取文字后粘贴。"
+                        else ->
+                            "本机不支持端侧 OCR。可复制文本后直接粘贴，或手动输入。"
+                    }
+                } else {
+                    "「拍照取字」暂时下线：在部分机型上识别不稳定，修好之前先不占位置。" +
+                        "用「粘贴文本」把文字带进来——系统相册、备忘录、输入法的识屏都能直接复制。"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

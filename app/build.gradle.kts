@@ -23,8 +23,8 @@ android {
         applicationId = "com.meowmorize.app"
         minSdk = 29
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.3.3"
+        versionCode = 16
+        versionName = "1.3.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
