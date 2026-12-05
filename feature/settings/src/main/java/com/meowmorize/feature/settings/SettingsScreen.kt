@@ -265,7 +265,7 @@ private fun SettingsHome(
                     MeowDivider()
                     GroupRow(SettingsGroup.DATA, SettingsSummary.data(state), onOpenGroup)
                     MeowDivider()
-                    GroupRow(SettingsGroup.SYNC, "同一 Wi-Fi · 双向合并", onOpenGroup)
+                    GroupRow(SettingsGroup.SYNC, "实验性 · 同一 Wi-Fi 双向合并", onOpenGroup)
                 }
             }
 
@@ -414,6 +414,7 @@ private val ALL_HITS: List<SettingHit> = listOf(
 
     SettingHit("局域网同步", SettingsGroup.SYNC),
     SettingHit("跨设备同步", SettingsGroup.SYNC),
+    SettingHit("实验性", SettingsGroup.SYNC),
     SettingHit("多设备", SettingsGroup.SYNC),
     SettingHit("PIN", SettingsGroup.SYNC),
     SettingHit("两台手机", SettingsGroup.SYNC),

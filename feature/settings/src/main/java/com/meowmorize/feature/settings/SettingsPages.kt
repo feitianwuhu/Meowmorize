@@ -107,7 +107,7 @@ internal enum class SettingsGroup(
     CALENDAR("日历同步", "把接下来要做的事放进手机日历"),
     UPDATE("检查更新", "应用内下载安装，失败可回退到浏览器"),
     DATA("数据与备份", "导出 .mmr，换手机前先做一份"),
-    SYNC("跨设备同步", "同一 Wi-Fi 直接互传，不经过服务器"),
+    SYNC("跨设备同步", "实验性 · 同一 Wi-Fi 直接互传，不经过服务器"),
     ADVANCED("测试工具", "验证遗忘曲线，不用真的等一周"),
 }
 
@@ -1334,6 +1334,24 @@ private fun DataPage(state: SettingsUiState, vm: SettingsViewModel, onBack: () -
 
 // ---------- 跨设备同步 ----------
 
+/**
+ * 「实验性」小标签。
+ *
+ * 用主题色 12% 铺底而不是写死灰度，磨砂 / 终端 / 深色三套风格下都能看清。
+ */
+@Composable
+private fun ExperimentalBadge(text: String = "实验性功能") {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+    )
+}
+
 @Composable
 private fun SyncPage(
     onBack: () -> Unit,
@@ -1350,6 +1368,19 @@ private fun SyncPage(
     var manualIp by remember { mutableStateOf("") }
 
     PageScaffold(SettingsGroup.SYNC, onBack) {
+        item {
+            MeowCard {
+                ExperimentalBadge()
+                Text(
+                    text = "同步协议和合并规则还会继续调整，不同版本之间可能不兼容。" +
+                        "第一次用之前，请在两端都先导出一份 .mmr 备份（设置 → 数据与备份）。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+
         item {
             MeowCard {
                 SectionHeader(
