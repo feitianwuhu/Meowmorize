@@ -293,6 +293,11 @@ class EditorViewModel @Inject constructor(
         _uiState.update { it.copy(ocrMessage = null) }
     }
 
+    /** 让界面层（例如图片解码失败）也能挂一条提示，避免失败时「什么都没发生」。 */
+    fun showOcrMessage(text: String) {
+        _uiState.update { it.copy(ocrMessage = text, ocrBusy = false) }
+    }
+
     /**
      * 删除这条任务。内容、记忆进度与复习日志会被一并清除，
      * 因此调用方必须先弹确认框——这里不做二次询问。

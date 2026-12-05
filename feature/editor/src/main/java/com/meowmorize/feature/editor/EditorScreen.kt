@@ -125,9 +125,16 @@ fun EditorRoute(
 
     LaunchedEffect(cropSource) {
         val source = cropSource ?: return@LaunchedEffect
-        cropImage = withContext(Dispatchers.IO) {
+        val decoded = withContext(Dispatchers.IO) {
             loadSampledBitmap(context, source)
-        }?.asImageBitmap()
+        }
+        if (decoded == null || decoded.width <= 0 || decoded.height <= 0) {
+            // 解不出来（格式不支持 / 文件损坏 / 内存不够）：说清楚，别让用户对着空白等
+            cropSource = null
+            viewModel.showOcrMessage("这张图片读不出来，换一张试试，或直接把文字粘贴进来")
+        } else {
+            cropImage = decoded.asImageBitmap()
+        }
     }
 
     LaunchedEffect(state.saved, state.archived, state.deleted) {
@@ -178,6 +185,11 @@ fun EditorRoute(
             onDismiss = {
                 cropImage = null
                 cropSource = null
+            },
+            onFailed = { reason ->
+                cropImage = null
+                cropSource = null
+                viewModel.showOcrMessage(reason)
             },
             onConfirm = { warped ->
                 cropImage = null
