@@ -27,6 +27,9 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Weekend
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.meowmorize.core.domain.repository.SyncPeer
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +77,7 @@ import com.meowmorize.core.designsystem.component.MeowSettingRow
 import com.meowmorize.core.designsystem.component.MeowSliderRow
 import com.meowmorize.core.designsystem.component.MeowStepper
 import com.meowmorize.core.designsystem.component.MeowSwitchRow
+import com.meowmorize.core.designsystem.component.MeowTextField
 import com.meowmorize.core.designsystem.component.MeowTextButton
 import com.meowmorize.core.designsystem.component.SectionHeader
 import com.meowmorize.core.designsystem.theme.LocalMeowColors
@@ -103,6 +107,7 @@ internal enum class SettingsGroup(
     CALENDAR("日历同步", "把接下来要做的事放进手机日历"),
     UPDATE("检查更新", "应用内下载安装，失败可回退到浏览器"),
     DATA("数据与备份", "导出 .mmr，换手机前先做一份"),
+    SYNC("跨设备同步", "同一 Wi-Fi 直接互传，不经过服务器"),
     ADVANCED("测试工具", "验证遗忘曲线，不用真的等一周"),
 }
 
@@ -124,6 +129,7 @@ internal fun SettingsGroupPage(
         SettingsGroup.CALENDAR -> CalendarPage(state, viewModel, onToggleCalendarSync, onBack)
         SettingsGroup.UPDATE -> UpdatePage(state, viewModel, onOpenUrl, onBack)
         SettingsGroup.DATA -> DataPage(state, viewModel, onBack)
+        SettingsGroup.SYNC -> SyncPage(onBack)
         SettingsGroup.ADVANCED -> AdvancedPage(state, viewModel, onBack)
     }
 }
@@ -1323,5 +1329,278 @@ private fun DataPage(state: SettingsUiState, vm: SettingsViewModel, onBack: () -
                 { MeowTextButton(text = "取消", onClick = { vm.dismissImport() }) }
             },
         )
+    }
+}
+
+// ---------- 跨设备同步 ----------
+
+@Composable
+private fun SyncPage(
+    onBack: () -> Unit,
+    vm: LanSyncViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
+) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    // 委托属性不能智能转换，先取成局部值再判空
+    val summary = state.summary
+    val error = state.error
+    val doneMessage = state.message
+    var pinDialogFor by remember { mutableStateOf<SyncPeer?>(null) }
+    var pinInput by remember { mutableStateOf("") }
+    var manualDialog by remember { mutableStateOf(false) }
+    var manualIp by remember { mutableStateOf("") }
+
+    PageScaffold(SettingsGroup.SYNC, onBack) {
+        item {
+            MeowCard {
+                SectionHeader(
+                    title = "怎么用",
+                    subtitle = "两台设备连同一个 Wi-Fi，一台当主机、一台连过去",
+                )
+                Text(
+                    text = "1. 在设备 A 点「作为主机」，屏幕上会出现 6 位 PIN。\n" +
+                        "2. 在设备 B 点「连接另一台设备」，选中设备 A 后输入 PIN。\n" +
+                        "3. 两端各自合并：任务内容取更新的版本，记忆进度取最近复习过的那一份。\n\n" +
+                        "数据只在两台设备之间传输，经过 PIN 派生的密钥加密，不经过任何服务器。\n\n" +
+                        "注意：删除不同步——一端删掉的任务，另一端保留，下次同步会被带回来。" +
+                        "想彻底删除请两端都删。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+
+        item {
+            MeowCard {
+                when (state.mode) {
+                    SyncMode.IDLE -> {
+                        SectionHeader(title = "开始同步", subtitle = "两端的应用都要停在这一页，别锁屏")
+                        if (doneMessage != null && summary != null) {
+                            Text(
+                                text = doneMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        if (summary != null) {
+                            Text(
+                                text = summary.describe(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(bottom = 10.dp),
+                            )
+                        }
+                        MeowPrimaryButton(
+                            text = "作为主机（显示 PIN）",
+                            onClick = vm::startHost,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        MeowOutlinedButton(
+                            text = "连接另一台设备",
+                            onClick = vm::startClient,
+                        )
+                        if (error != null) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = error,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        if (summary != null) {
+                            Spacer(Modifier.height(10.dp))
+                            MeowTextButton(text = "完成", onClick = vm::backToIdle)
+                        }
+                    }
+
+                    SyncMode.HOST -> {
+                        SectionHeader(
+                            title = "主机模式",
+                            subtitle = "把这 6 位数字告诉对方，或让对方手动输入下面的地址",
+                        )
+                        Text(
+                            text = state.pin,
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                letterSpacing = 8.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(vertical = 6.dp),
+                        )
+                        if (state.localAddress != null) {
+                            Text(
+                                text = "本机地址：${state.localAddress}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        SyncStatusBlock(state = state)
+                        Spacer(Modifier.height(12.dp))
+                        MeowOutlinedButton(text = "取消", onClick = vm::cancel)
+                    }
+
+                    SyncMode.CLIENT -> {
+                        SectionHeader(
+                            title = "选择设备",
+                            subtitle = "同一 Wi-Fi 下会自动搜索；搜不到可以手动输入 IP",
+                        )
+                        if (state.scanning) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        state.peers.forEach { peer ->
+                            MeowSettingRow(
+                                title = peer.name,
+                                description = peer.host,
+                                onClick = {
+                                    pinInput = ""
+                                    pinDialogFor = peer
+                                },
+                                showChevron = true,
+                            )
+                            MeowDivider()
+                        }
+                        if (state.scannedOnce && state.peers.isEmpty() && !state.scanning) {
+                            Text(
+                                text = "没有搜索到设备。确认对方已点「作为主机」，或改用下边的手动输入。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            MeowTextButton(text = "重新搜索", onClick = vm::refreshPeers)
+                            MeowTextButton(
+                                text = "手动输入 IP",
+                                onClick = {
+                                    manualIp = ""
+                                    manualDialog = true
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        SyncStatusBlock(state = state)
+                        Spacer(Modifier.height(12.dp))
+                        MeowOutlinedButton(text = "取消", onClick = vm::cancel)
+                    }
+                }
+            }
+        }
+    }
+
+    // PIN 输入
+    val peer = pinDialogFor
+    if (peer != null) {
+        AlertDialog(
+            onDismissRequest = { pinDialogFor = null },
+            title = { Text("连接 ${peer.name}") },
+            text = {
+                Column {
+                    Text(
+                        text = "输入对方主机屏幕上显示的 6 位 PIN。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    MeowTextField(
+                        value = pinInput,
+                        onValueChange = { input -> pinInput = input.filter { it.isDigit() }.take(6) },
+                        label = "PIN",
+                        placeholder = "000000",
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                    )
+                }
+            },
+            confirmButton = {
+                MeowTextButton(
+                    text = "连接",
+                    onClick = {
+                        pinDialogFor = null
+                        vm.connect(pinInput)
+                    },
+                )
+            },
+            dismissButton = {
+                MeowTextButton(text = "取消", onClick = { pinDialogFor = null })
+            },
+        )
+    }
+
+    if (manualDialog) {
+        AlertDialog(
+            onDismissRequest = { manualDialog = false },
+            title = { Text("手动输入 IP") },
+            text = {
+                Column {
+                    Text(
+                        text = "填对方主机页面上显示的「本机地址」，例如 192.168.1.23。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    MeowTextField(
+                        value = manualIp,
+                        onValueChange = { manualIp = it },
+                        label = "IP 地址",
+                        placeholder = "192.168.1.23",
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                    )
+                }
+            },
+            confirmButton = {
+                MeowTextButton(
+                    text = "下一步",
+                    onClick = {
+                        manualDialog = false
+                        // 手动地址没有设备名，PIN 弹窗里就直接显示 IP
+                        vm.connectToAddress(manualIp)
+                    },
+                )
+            },
+            dismissButton = {
+                MeowTextButton(text = "取消", onClick = { manualDialog = false })
+            },
+        )
+    }
+}
+
+/** 同步状态 + 进度条。等待连接时没有百分比，所以不画进度条。 */
+@Composable
+private fun SyncStatusBlock(state: LanSyncUiState) {
+    if (state.status.isNotBlank()) {
+        Text(
+            text = state.status,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    state.progress?.let { progress ->
+        Spacer(Modifier.height(8.dp))
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (state.error != null) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = state.error,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    state.summary?.let { summary ->
+        if (summary.changed) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = summary.describe(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
     }
 }

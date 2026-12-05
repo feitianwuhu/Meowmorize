@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ReviewLogDao {
 
+    @Query("SELECT * FROM review_logs")
+    suspend fun getAll(): List<ReviewLogEntity>
+
     @Insert
     suspend fun insert(entity: ReviewLogEntity): Long
 
